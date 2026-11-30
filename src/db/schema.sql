@@ -96,3 +96,18 @@ CREATE TABLE IF NOT EXISTS handbooks (
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_handbooks_sort ON handbooks(sort_order);
+
+-- 植物档案（展示页 /plants + 后台 /admin/plants）；照片存 R2 的 img/plants/
+CREATE TABLE IF NOT EXISTS plants (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  name             TEXT NOT NULL,
+  kind             TEXT NOT NULL DEFAULT '',
+  flowering        TEXT NOT NULL DEFAULT '',
+  note             TEXT NOT NULL DEFAULT '',
+  photos           TEXT NOT NULL DEFAULT '[]',
+  last_watered_at  TEXT NOT NULL,
+  water_every_days INTEGER NOT NULL DEFAULT 7,
+  sort_order       INTEGER NOT NULL DEFAULT 0,
+  created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
+);

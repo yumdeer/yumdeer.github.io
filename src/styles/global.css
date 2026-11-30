@@ -1354,3 +1354,313 @@ img {
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
+
+/* ── 一隅草木（/plants/）：站内的小清新绿意，一行一株 ────────────────── */
+
+.plants-page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 60px 24px 100px;
+}
+
+/* 标题与 /tools/、/blog/ 保持一致：16px 常规字重、0.5px 字距 */
+.plants-head h1 {
+  font-size: 16px;
+  font-weight: normal;
+  letter-spacing: 0.5px;
+  color: #111111;
+  margin-bottom: 16px;
+}
+
+/* 引导语同 .tools-intro：13px、#999、下方 48px 间距 */
+.plants-lead {
+  font-size: 13px;
+  color: #999999;
+  margin-bottom: 48px;
+}
+
+/* 一行一株：左图右文，行间用发丝线分隔 */
+.plants-list {
+  border-top: 1px solid #f0f0f0;
+}
+
+.plant-row {
+  display: flex;
+  gap: 28px;
+  padding: 26px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.plant-row-photo {
+  flex: 0 0 200px;
+  width: 200px;
+  height: 150px;
+  overflow: hidden;
+  background: #f4f6ef;
+}
+
+.plant-row-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.plant-photo-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(140deg, #f2f6ec, #e7eedd);
+  color: #93a189;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+}
+
+.plant-row-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.plant-row-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.plant-row-title h2 {
+  font-size: 16px;
+  font-weight: normal;
+  letter-spacing: 0.04em;
+  color: #1f1f22;
+}
+
+.plant-kind {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: #5f7353;
+  background: #eef3e8;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+/* 开花 / 浇水 / 说明：统一小图标 + 文字行 */
+.plant-row-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 7px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #7c7c82;
+}
+
+.plant-row-line svg {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  margin-top: 4px;
+  color: #a9b6a0;
+}
+
+.plant-row-note span {
+  white-space: pre-line;
+}
+
+.plants-empty {
+  margin-top: 8px;
+  padding: 48px 24px;
+  text-align: center;
+  border: 1px dashed #d9e1cf;
+  border-radius: 16px;
+  color: #8b8b90;
+  font-size: 13px;
+  line-height: 2;
+}
+
+.plants-empty a {
+  color: #5f7353;
+}
+
+.theme-dark .plants-head h1 {
+  color: #f2f2f0;
+}
+
+.theme-dark .plants-lead {
+  color: #9a9aa2;
+}
+
+.theme-dark .plants-list {
+  border-top-color: #24252b;
+}
+
+.theme-dark .plant-row {
+  border-bottom-color: #24252b;
+}
+
+.theme-dark .plant-row-photo {
+  background: #1a1b20;
+}
+
+.theme-dark .plant-row-title h2 {
+  color: #ededed;
+}
+
+.theme-dark .plant-kind {
+  background: rgba(124, 140, 107, 0.16);
+  color: #b3c4a3;
+}
+
+.theme-dark .plant-row-line {
+  color: #9a9aa2;
+}
+
+.theme-dark .plant-row-line svg {
+  color: #7f8c74;
+}
+
+.theme-dark .plant-photo-empty {
+  background: linear-gradient(140deg, #1a1d18, #14170f);
+  color: #6d7a63;
+}
+
+/* 浇水提醒：站长登录才渲染，贴在内容区右下角 */
+.plant-reminder {
+  position: fixed;
+  right: 20px;
+  bottom: 22px;
+  z-index: 400;
+  width: min(300px, calc(100vw - 40px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plant-reminder-title {
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  color: #7c8c6b;
+  padding-left: 4px;
+}
+
+.plant-reminder-card {
+  background: rgba(250, 250, 244, 0.97);
+  border: 1px solid #dfe7d5;
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 16px 40px rgba(40, 52, 32, 0.18);
+  backdrop-filter: blur(6px);
+}
+
+.plant-reminder-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.plant-reminder-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
+.plant-reminder-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plant-reminder-text strong {
+  font-size: 13px;
+  font-weight: normal;
+  color: #2a2a2c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plant-reminder-text span {
+  font-size: 10.5px;
+  color: #7b7b80;
+}
+
+.plant-reminder-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.plant-reminder-actions button {
+  flex: 1;
+  font: inherit;
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  padding: 6px 0;
+  border-radius: 999px;
+  border: 1px solid #d9e1cf;
+  background: #fff;
+  color: #5f7353;
+  cursor: pointer;
+}
+
+.plant-reminder-actions button[data-water] {
+  background: #7c8c6b;
+  border-color: #7c8c6b;
+  color: #fff;
+}
+
+.plant-reminder-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.theme-dark .plant-reminder-card {
+  background: rgba(24, 25, 29, 0.96);
+  border-color: #2c3a2b;
+}
+
+.theme-dark .plant-reminder-text strong {
+  color: #f0f0ee;
+}
+
+.theme-dark .plant-reminder-text span {
+  color: #9a9aa2;
+}
+
+.theme-dark .plant-reminder-actions button {
+  background: #1c1d22;
+  border-color: #333a31;
+  color: #b3c4a3;
+}
+
+.theme-dark .plant-reminder-actions button[data-water] {
+  background: #6f8060;
+  border-color: #6f8060;
+  color: #fff;
+}
+
+@media (max-width: 768px) {
+  .plants-page {
+    padding: 24px 20px 80px;
+  }
+
+  .plant-row {
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .plant-row-photo {
+    flex: none;
+    width: 100%;
+    height: 210px;
+  }
+
+  .plant-reminder {
+    right: 12px;
+    bottom: 14px;
+    width: calc(100vw - 24px);
+  }
+}

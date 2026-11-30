@@ -1,0 +1,93 @@
+---
+// 一隅草木 — 公开只读展示：自己拍的照片、名称/类型、花期、浇水日期与说明。
+// 一行一株：左图右文；浇水只显示下次该浇的日期，不暴露周期等后台细节。
+import Layout from '../layouts/Layout.astro';
+import { getDB } from '../lib/db';
+import { listPlants, nextWaterDate } from '../lib/plants';
+
+let plants: Awaited<ReturnType<typeof listPlants>> = [];
+try {
+  plants = await listPlants(getDB());
+} catch {
+  // 数据库未初始化
+}
+const isOwner = Boolean((Astro.locals as any).user);
+const mmdd = (date: string) => date.slice(5);
+---
+
+<Layout title="草木" description="自己拍的植物，和它们开花的时间。" activePath="/plants/">
+  <div class="plants-page">
+    <header class="plants-head">
+      <h1>一隅草木</h1>
+      <p class="plants-lead">自己拍的植物，和它们开花的时间。</p>
+    </header>
+
+    {plants.length === 0 ? (
+      <div class="plants-empty">
+        <p>还没有收进植物。</p>
+        {isOwner && (
+          <p>
+            <a href="/admin/plants/">去后台添加 →</a>
+          </p>
+        )}
+      </div>
+    ) : (
+      <div class="plants-list">
+        {plants.map((plant) => (
+          <article class="plant-row">
+            <div class="plant-row-photo">
+              {plant.photos[0] ? (
+                <img
+                  src={`/api/media/${plant.photos[0]}`}
+                  alt={plant.name}
+                  loading="lazy"
+                  decoding="async"
+                />
+              ) : (
+                <span class="plant-photo-empty">待补照片</span>
+              )}
+            </div>
+
+            <div class="plant-row-body">
+              <div class="plant-row-title">
+                <h2>{plant.name}</h2>
+                {plant.kind && <span class="plant-kind">{plant.kind}</span>}
+              </div>
+
+              {plant.flowering && (
+                <p class="plant-row-line">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="7.4" r="3" />
+                    <circle cx="12" cy="16.6" r="3" />
+                    <circle cx="7.4" cy="12" r="3" />
+                    <circle cx="16.6" cy="12" r="3" />
+                    <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+                  </svg>
+                  <span>开花 · {plant.flowering}</span>
+                </p>
+              )}
+
+              <p class="plant-row-line">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3.8c3 3.7 4.8 6.3 4.8 8.7a4.8 4.8 0 0 1-9.6 0c0-2.4 1.8-5 4.8-8.7Z" />
+                </svg>
+                <span>浇水 · {mmdd(nextWaterDate(plant))}</span>
+              </p>
+
+              {plant.note && (
+                <p class="plant-row-line plant-row-note">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 3.8h8.4L18 7.4v12.8H6z" />
+                    <path d="M14.4 3.8v3.6H18" />
+                    <path d="M9 12h6M9 15h6M9 18h3.6" />
+                  </svg>
+                  <span>{plant.note}</span>
+                </p>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+    )}
+  </div>
+</Layout>

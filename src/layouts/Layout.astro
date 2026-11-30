@@ -8,6 +8,7 @@ import { getDB, listProjects } from '../lib/db';
 import { site } from '../config';
 import { ClientRouter } from 'astro:transitions';
 import EditKit from '../components/EditKit.astro';
+import PlantReminder from '../components/PlantReminder.astro';
 import '../styles/global.css';
 
 interface Props {
@@ -97,6 +98,13 @@ const grouped = categories.map((cat) => ({
           <p class="nav-category">随笔</p>
           <ul class="nav-menu">
             <li><a href="/blog/" class={activePath === '/blog/' ? 'active' : ''}>文章</a></li>
+          </ul>
+        </nav>
+
+        <nav aria-label="草木">
+          <p class="nav-category">草木</p>
+          <ul class="nav-menu">
+            <li><a href="/plants/" class={activePath === '/plants/' ? 'active' : ''}>植物</a></li>
           </ul>
         </nav>
 
@@ -706,6 +714,7 @@ const grouped = categories.map((cat) => ({
         }
       });
     </script>
+    {ekUser && <PlantReminder />}
     {ekUser && <EditKit email={ekUser.email} />}
   </body>
 </html>

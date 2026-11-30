@@ -1,0 +1,307 @@
+---
+// 植物后台 — 列表 + 新增/编辑；照片在浏览器压成 webp 再存 R2。
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { getDB } from '../../lib/db';
+import { daysUntilWater, listPlants, nextWaterDate } from '../../lib/plants';
+
+let plants: Awaited<ReturnType<typeof listPlants>> = [];
+let dbReady = true;
+try {
+  plants = await listPlants(getDB());
+} catch {
+  dbReady = false;
+}
+const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+---
+
+<AdminLayout title="植物">
+  <h1>植物</h1>
+  <p class="admin-hint">
+    展示页在侧栏「草木 → 植物」。照片先在浏览器压成 webp 再上传；浇水日期 + 周期用于页面右下角提醒（仅站长登录可见）。
+  </p>
+  {!dbReady && <p class="admin-hint">数据库未初始化，请先完成 setup。</p>}
+
+  <details class="admin-details" open={plants.length === 0}>
+    <summary id="f-summary">新增植物</summary>
+    <form class="admin-form" id="plant-form">
+      <input type="hidden" id="f-id" />
+      <label>植物名称<input id="f-name" required maxlength="60" placeholder="月季 · 龙沙宝石" /></label>
+      <label>类型<input id="f-kind" maxlength="30" placeholder="多肉 / 藤本 / 观叶" /></label>
+      <label>开花时间<input id="f-flowering" maxlength="40" placeholder="4 月 – 6 月" /></label>
+      <label>说明<textarea id="f-note" rows="2" maxlength="200" placeholder="来自哪里、养护心得…（展示在浇水日期下方）"></textarea></label>
+      <label>上次浇水<input id="f-watered" type="date" required value={today} /></label>
+      <label>浇水周期（天）<input id="f-cycle" type="number" min="1" max="365" value="7" required /></label>
+
+      <label class="admin-file-label">
+        <input type="file" id="f-files" accept="image/*" multiple />
+        选择照片（可多选，自动压缩为 webp）
+      </label>
+      <div class="plant-photo-strip" id="f-photos"></div>
+      <p class="admin-progress" id="f-progress" hidden></p>
+
+      <div class="admin-actions">
+        <button type="submit" id="f-submit">保存</button>
+        <button type="button" class="btn-save" id="f-cancel" hidden>取消编辑</button>
+      </div>
+    </form>
+  </details>
+
+  <table class="admin-table">
+    <thead>
+      <tr>
+        <th>照片</th>
+        <th>名称</th>
+        <th>类型</th>
+        <th>花期</th>
+        <th>浇水</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {plants.map((plant) => {
+        const due = daysUntilWater(plant) <= 0;
+        return (
+          <tr data-id={plant.id}>
+            <td>
+              {plant.photos[0] ? (
+                <img class="plant-thumb" src={`/api/media/${plant.photos[0]}`} alt="" />
+              ) : (
+                '—'
+              )}
+            </td>
+            <td>{plant.name}</td>
+            <td>{plant.kind || '—'}</td>
+            <td>{plant.flowering || '—'}</td>
+            <td class={due ? 'plant-due' : ''}>
+              {nextWaterDate(plant)}
+              {due ? ' · 该浇水' : ''}
+            </td>
+            <td class="admin-actions">
+              <button type="button" class="btn-save" data-edit={plant.id}>编辑</button>
+              <button type="button" class="btn-save" data-water={plant.id}>已浇水</button>
+              <button type="button" class="btn-danger" data-del={plant.id}>删除</button>
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+  {plants.length === 0 && <p class="admin-hint">还没有植物，先在上面添加一株。</p>}
+
+  <script
+    type="application/json"
+    id="plants-json"
+    set:html={JSON.stringify(plants).replace(/</g, '\\u003c')}
+  />
+</AdminLayout>
+
+<script>
+  import { decodeImage } from '../../lib/decode-image';
+
+  interface PlantData {
+    id: number;
+    name: string;
+    kind: string;
+    flowering: string;
+    note: string;
+    photos: string[];
+    lastWateredAt: string;
+    waterEveryDays: number;
+  }
+
+  const plants: PlantData[] = JSON.parse(
+    document.getElementById('plants-json')?.textContent ?? '[]',
+  );
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const state = { id: null as number | null, photos: [] as string[], uploading: 0 };
+
+  const MAX_SIDE = 1800;
+
+  function renderPhotos(): void {
+    const box = $('f-photos');
+    box.innerHTML = state.photos
+      .map(
+        (key) => `<figure class="plant-photo-item">
+          <img src="/api/media/${key}" alt="" />
+          <button type="button" class="plant-photo-del" data-remove="${key}" aria-label="移除照片">×</button>
+        </figure>`,
+      )
+      .join('');
+  }
+
+  async function compress(file: File): Promise<string> {
+    const bmp = await decodeImage(file);
+    const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const width = Math.max(1, Math.round(bmp.width * scale));
+    const height = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0, width, height);
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('压缩失败'))), 'image/webp', 0.85),
+    );
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function setProgress(text: string | null): void {
+    const el = $('f-progress');
+    if (!text) {
+      el.hidden = true;
+      el.textContent = '';
+      return;
+    }
+    el.hidden = false;
+    el.textContent = text;
+  }
+
+  function resetForm(): void {
+    state.id = null;
+    state.photos = [];
+    ($('f-name') as HTMLInputElement).value = '';
+    ($('f-kind') as HTMLInputElement).value = '';
+    ($('f-flowering') as HTMLInputElement).value = '';
+    ($('f-note') as HTMLTextAreaElement).value = '';
+    ($('f-watered') as HTMLInputElement).value = new Date(Date.now() + 8 * 3600 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    ($('f-cycle') as HTMLInputElement).value = '7';
+    ($('f-files') as HTMLInputElement).value = '';
+    $('f-summary').textContent = '新增植物';
+    $('f-cancel').hidden = true;
+    renderPhotos();
+  }
+
+  function startEdit(plant: PlantData): void {
+    const details = document.querySelector<HTMLDetailsElement>('details.admin-details');
+    if (details) details.open = true;
+    state.id = plant.id;
+    state.photos = [...plant.photos];
+    ($('f-name') as HTMLInputElement).value = plant.name;
+    ($('f-kind') as HTMLInputElement).value = plant.kind;
+    ($('f-flowering') as HTMLInputElement).value = plant.flowering;
+    ($('f-note') as HTMLTextAreaElement).value = plant.note ?? '';
+    ($('f-watered') as HTMLInputElement).value = plant.lastWateredAt;
+    ($('f-cycle') as HTMLInputElement).value = String(plant.waterEveryDays);
+    $('f-summary').textContent = `编辑：${plant.name}`;
+    $('f-cancel').hidden = false;
+    renderPhotos();
+    $('f-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  $('f-files').addEventListener('change', async (event) => {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    if (files.length === 0) return;
+    state.uploading += files.length;
+    $('f-submit').setAttribute('disabled', 'true');
+
+    for (const file of files) {
+      try {
+        setProgress(`正在上传 ${file.name}…`);
+        const dataUrl = await compress(file);
+        const response = await fetch('/api/admin/plants/upload', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ image: dataUrl }),
+        });
+        const data = (await response.json().catch(() => null)) as
+          | { key?: string; error?: string }
+          | null;
+        if (!response.ok || !data?.key) throw new Error(data?.error ?? '上传失败');
+        state.photos.push(data.key);
+        renderPhotos();
+      } catch (error) {
+        alert(`${file.name}：${error instanceof Error ? error.message : '上传失败'}`);
+      } finally {
+        state.uploading -= 1;
+        if (state.uploading <= 0) {
+          state.uploading = 0;
+          $('f-submit').removeAttribute('disabled');
+          setProgress(null);
+          input.value = '';
+        }
+      }
+    }
+  });
+
+  $('f-photos').addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-remove]');
+    if (!button) return;
+    state.photos = state.photos.filter((key) => key !== button.dataset.remove);
+    renderPhotos();
+  });
+
+  $('f-cancel').addEventListener('click', resetForm);
+
+  $('plant-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (state.uploading > 0) {
+      alert('照片还在上传，稍等一下');
+      return;
+    }
+    const payload = {
+      name: ($('f-name') as HTMLInputElement).value.trim(),
+      kind: ($('f-kind') as HTMLInputElement).value.trim(),
+      flowering: ($('f-flowering') as HTMLInputElement).value.trim(),
+      note: ($('f-note') as HTMLTextAreaElement).value.trim(),
+      photos: state.photos,
+      lastWateredAt: ($('f-watered') as HTMLInputElement).value,
+      waterEveryDays: Number(($('f-cycle') as HTMLInputElement).value),
+    };
+    const response = await fetch(
+      state.id ? `/api/admin/plants/${state.id}` : '/api/admin/plants',
+      {
+        method: state.id ? 'PUT' : 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (!response.ok) {
+      const data = (await response.json().catch(() => null)) as { error?: string } | null;
+      alert(data?.error ?? '保存失败');
+      return;
+    }
+    location.reload();
+  });
+
+  document.addEventListener('click', async (event) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      '[data-edit], [data-water], [data-del]',
+    );
+    if (!target) return;
+
+    if (target.dataset.edit) {
+      const plant = plants.find((item) => String(item.id) === target.dataset.edit);
+      if (plant) startEdit(plant);
+      return;
+    }
+
+    if (target.dataset.water) {
+      target.setAttribute('disabled', 'true');
+      const response = await fetch(`/api/admin/plants/${target.dataset.water}/water`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      if (response.ok) location.reload();
+      else target.removeAttribute('disabled');
+      return;
+    }
+
+    if (target.dataset.del) {
+      const plant = plants.find((item) => String(item.id) === target.dataset.del);
+      if (!plant) return;
+      if (!confirm(`删除「${plant.name}」？照片也会一并删除。`)) return;
+      const response = await fetch(`/api/admin/plants/${plant.id}`, { method: 'DELETE' });
+      if (response.ok) location.reload();
+      else alert('删除失败');
+    }
+  });
+</script>
