@@ -12,7 +12,10 @@ try {
   // 数据库未初始化
 }
 const isOwner = Boolean((Astro.locals as any).user);
-const mmdd = (date: string) => date.slice(5);
+const cnDate = (date: string) => {
+  const [, m, d] = date.split('-');
+  return `${Number(m)}月${Number(d)}日`;
+};
 ---
 
 <Layout title="草木" description="自己拍的植物，和它们开花的时间。" activePath="/plants/">
@@ -71,7 +74,7 @@ const mmdd = (date: string) => date.slice(5);
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 3.8c3 3.7 4.8 6.3 4.8 8.7a4.8 4.8 0 0 1-9.6 0c0-2.4 1.8-5 4.8-8.7Z" />
                 </svg>
-                <span>浇水 · {mmdd(nextWaterDate(plant))}</span>
+                <span>浇水 · {cnDate(nextWaterDate(plant))}</span>
               </p>
 
               {plant.note && (
@@ -90,4 +93,42 @@ const mmdd = (date: string) => date.slice(5);
       </div>
     )}
   </div>
+
+  <div class="lightbox" id="lightbox">
+    <img src="" alt="" />
+    <p class="lightbox-caption"></p>
+  </div>
+
+  <script>
+    // 植物照片灯箱（点击放大，object-fit: contain 不裁切）
+    // ClientRouter 下每次导航后重新绑定；先清理旧键盘监听避免叠加
+    let lightboxKeys: ((e: KeyboardEvent) => void) | null = null;
+
+    const initLightbox = () => {
+      if (lightboxKeys) {
+        document.removeEventListener('keydown', lightboxKeys);
+        lightboxKeys = null;
+      }
+      const lb = document.getElementById('lightbox');
+      if (!lb) return;
+      const lbImg = lb.querySelector('img');
+      const lbCap = lb.querySelector('.lightbox-caption');
+      document.querySelectorAll('.plant-row-photo img').forEach((img) => {
+        img.addEventListener('click', () => {
+          if (!lbImg) return;
+          lbImg.src = img.getAttribute('src') || '';
+          lbImg.alt = img.getAttribute('alt') || '';
+          lbCap!.textContent = img.getAttribute('alt') || '';
+          lb.classList.add('open');
+        });
+      });
+      lb.addEventListener('click', () => lb.classList.remove('open'));
+      lightboxKeys = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') lb.classList.remove('open');
+      };
+      document.addEventListener('keydown', lightboxKeys);
+    };
+
+    document.addEventListener('astro:page-load', initLightbox);
+  </script>
 </Layout>

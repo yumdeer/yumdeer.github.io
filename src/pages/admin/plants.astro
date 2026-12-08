@@ -32,9 +32,9 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
       <label>上次浇水<input id="f-watered" type="date" required value={today} /></label>
       <label>浇水周期（天）<input id="f-cycle" type="number" min="1" max="365" value="7" required /></label>
 
-      <label class="admin-file-label">
+      <label class="admin-file-label" id="f-dropzone">
         <input type="file" id="f-files" accept="image/*" multiple />
-        选择照片（可多选，自动压缩为 webp）
+        选择或拖入照片（可多选，自动压缩为 webp）
       </label>
       <div class="plant-photo-strip" id="f-photos"></div>
       <p class="admin-progress" id="f-progress" hidden></p>
@@ -195,14 +195,13 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     $('f-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
-  $('f-files').addEventListener('change', async (event) => {
-    const input = event.target as HTMLInputElement;
-    const files = [...(input.files ?? [])];
-    if (files.length === 0) return;
-    state.uploading += files.length;
+  async function addFiles(files: File[]): Promise<void> {
+    const images = files.filter((file) => file.type.startsWith('image/'));
+    if (images.length === 0) return;
+    state.uploading += images.length;
     $('f-submit').setAttribute('disabled', 'true');
 
-    for (const file of files) {
+    for (const file of images) {
       try {
         setProgress(`正在上传 ${file.name}…`);
         const dataUrl = await compress(file);
@@ -225,11 +224,36 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
           state.uploading = 0;
           $('f-submit').removeAttribute('disabled');
           setProgress(null);
-          input.value = '';
         }
       }
     }
+  }
+
+  $('f-files').addEventListener('change', async (event) => {
+    const input = event.target as HTMLInputElement;
+    await addFiles([...(input.files ?? [])]);
+    input.value = '';
   });
+
+  // 拖放上传：文件选择区和照片条都可作为投放目标
+  function bindDropzone(el: HTMLElement): void {
+    el.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      el.classList.add('dragover');
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+    el.addEventListener('drop', (event) => {
+      event.preventDefault();
+      el.classList.remove('dragover');
+      void addFiles([...(event.dataTransfer?.files ?? [])]);
+    });
+  }
+  bindDropzone($('f-dropzone'));
+  bindDropzone($('f-photos'));
+
+  // 防止拖到页面其它位置时浏览器直接打开图片
+  document.addEventListener('dragover', (event) => event.preventDefault());
+  document.addEventListener('drop', (event) => event.preventDefault());
 
   $('f-photos').addEventListener('click', (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>('[data-remove]');

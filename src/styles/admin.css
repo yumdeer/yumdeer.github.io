@@ -369,6 +369,20 @@ label.chk input[type='checkbox'] {
   color: #6c6c75;
 }
 
+/* 拖放上传高亮 */
+.admin-file-label.dragover {
+  border-color: #18181b;
+  border-style: solid;
+  background: #f1f1ee;
+}
+
+.plant-photo-strip.dragover {
+  border: 1px dashed #18181b;
+  border-radius: 12px;
+  padding: 10px;
+  background: #f1f1ee;
+}
+
 .admin-progress {
   font-size: 12.5px;
   color: #6c6c75;
