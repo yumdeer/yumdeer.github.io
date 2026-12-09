@@ -35,6 +35,6 @@
   },
   "devDependencies": {
     "playwright": "^1.58.2",
-    "wrangler": "^4.151.0"
+    "wrangler": "^4.171.0"
   }
 }
