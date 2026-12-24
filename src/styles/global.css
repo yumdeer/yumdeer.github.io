@@ -1194,6 +1194,132 @@ img {
   font-size: 12px;
   color: #999;
 }
+/* 多张照片时左右切换（仅草木页的时间轴照片出现） */
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+  color: #555555;
+  cursor: pointer;
+}
+
+.lightbox-nav[data-dir='-1'] {
+  left: 16px;
+}
+
+.lightbox-nav[data-dir='1'] {
+  right: 16px;
+}
+
+.lightbox-nav svg {
+  width: 20px;
+  height: 20px;
+}
+/* 草木页灯箱：多张照片时，底部是「日期 · 说明」和各阶段缩略图，点击缩略图或左右箭头切换 */
+.plant-lightbox.open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: center;
+}
+
+/* 照片在剩余空间内缩放，给底部的说明和缩略图留出位置 */
+.plant-lightbox > img,
+.plant-lightbox .lightbox-nav {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 桌面宽度下照片两侧留出箭头的位置，箭头不压在照片上 */
+.plant-lightbox > img {
+  max-width: calc(100% - 104px);
+}
+
+/* 箭头相对照片所在的那一行居中，而不是相对整个屏幕 */
+.plant-lightbox .lightbox-nav {
+  position: static;
+  transform: none;
+}
+
+.plant-lightbox .lightbox-nav[data-dir='-1'] {
+  justify-self: start;
+}
+
+.plant-lightbox .lightbox-nav[data-dir='1'] {
+  justify-self: end;
+}
+
+.plant-lightbox .lightbox-caption {
+  position: static;
+  font-size: 13px;
+}
+
+.lightbox-stagebar {
+  grid-row: 2;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 14px;
+  cursor: default;
+}
+
+.lightbox-stages {
+  display: flex;
+  justify-content: center;
+  justify-content: safe center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.lightbox-stage {
+  flex: 0 0 auto;
+  width: 58px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.04);
+  color: #999999;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.lightbox-stage img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 7px;
+}
+
+.lightbox-stage span {
+  display: block;
+  padding: 3px 0 1px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.lightbox-stage.is-active {
+  border-color: #5f7353;
+  color: #5f7353;
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    随笔版块 — 暗夜深邃主题
@@ -1321,6 +1447,19 @@ img {
 .theme-dark .lightbox-caption {
   color: #8a8a92;
 }
+.theme-dark .lightbox-nav {
+  background: rgba(255, 255, 255, 0.1);
+  color: #d0d0d4;
+}
+.theme-dark .lightbox-stage {
+  background: rgba(255, 255, 255, 0.06);
+  color: #8a8a92;
+}
+
+.theme-dark .lightbox-stage.is-active {
+  border-color: #b3c4a3;
+  color: #b3c4a3;
+}
 
 /* 滚动条 */
 .theme-dark ::-webkit-scrollbar {
@@ -1419,7 +1558,6 @@ img {
   font-size: 12px;
   letter-spacing: 0.2em;
 }
-
 .plant-row-body {
   flex: 1;
   min-width: 0;
@@ -1527,7 +1665,6 @@ img {
   background: linear-gradient(140deg, #1a1d18, #14170f);
   color: #6d7a63;
 }
-
 /* 浇水提醒：站长登录才渲染，贴在内容区右下角 */
 .plant-reminder {
   position: fixed;
@@ -1673,5 +1810,16 @@ img {
     right: 12px;
     bottom: 14px;
     width: calc(100vw - 24px);
+  }
+}
+
+/* 窄屏下照片几乎占满宽度，左右箭头会压在照片上，改用底部缩略图切换 */
+@media (max-width: 768px) {
+  .plant-lightbox .lightbox-nav {
+    display: none;
+  }
+
+  .plant-lightbox > img {
+    max-width: 100%;
   }
 }

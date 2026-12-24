@@ -60,8 +60,8 @@
         .map((plant) => {
           const days = Number(plant.daysLeft);
           const label = days === 0 ? '今天该浇水了' : `已经 ${-days} 天没浇水`;
-          const thumb = plant.photos?.[0]
-            ? `<img class="plant-reminder-thumb" src="/api/media/${encodeURI(String(plant.photos[0]))}" alt="" />`
+          const thumb = plant.thumb
+            ? `<img class="plant-reminder-thumb" src="/api/media/${encodeURI(String(plant.thumb))}" alt="" />`
             : '';
           return `<div class="plant-reminder-card">
             <div class="plant-reminder-head">${thumb}

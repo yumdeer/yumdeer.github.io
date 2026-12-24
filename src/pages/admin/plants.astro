@@ -2,7 +2,7 @@
 // 植物后台 — 列表 + 新增/编辑；照片在浏览器压成 webp 再存 R2。
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getDB } from '../../lib/db';
-import { daysUntilWater, listPlants, nextWaterDate } from '../../lib/plants';
+import { coverPhoto, daysUntilWater, listPlants, nextWaterDate } from '../../lib/plants';
 
 let plants: Awaited<ReturnType<typeof listPlants>> = [];
 let dbReady = true;
@@ -37,6 +37,9 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
         选择或拖入照片（可多选，自动压缩为 webp）
       </label>
       <div class="plant-photo-strip" id="f-photos"></div>
+      <p class="admin-hint plant-photo-hint">
+        拍摄日期自动取自照片的拍摄时间，可修改；点「设为封面」指定展示页主图，不设置时自动用拍摄日期最晚的一张。
+      </p>
       <p class="admin-progress" id="f-progress" hidden></p>
 
       <div class="admin-actions">
@@ -63,8 +66,8 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
         return (
           <tr data-id={plant.id}>
             <td>
-              {plant.photos[0] ? (
-                <img class="plant-thumb" src={`/api/media/${plant.photos[0]}`} alt="" />
+              {coverPhoto(plant) ? (
+                <img class="plant-thumb" src={`/api/media/${coverPhoto(plant)!.key}`} alt="" />
               ) : (
                 '—'
               )}
@@ -97,6 +100,13 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 
 <script>
   import { decodeImage } from '../../lib/decode-image';
+  import { readShotDate } from '../../lib/shot-date';
+
+  interface PlantPhoto {
+    key: string;
+    date: string; // 拍摄日期 YYYY-MM-DD
+    note: string;
+  }
 
   interface PlantData {
     id: number;
@@ -104,7 +114,8 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     kind: string;
     flowering: string;
     note: string;
-    photos: string[];
+    photos: PlantPhoto[];
+    cover: string;
     lastWateredAt: string;
     waterEveryDays: number;
   }
@@ -114,20 +125,48 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   );
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const state = { id: null as number | null, photos: [] as string[], uploading: 0 };
+  const TODAY = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const state = {
+    id: null as number | null,
+    photos: [] as PlantPhoto[],
+    cover: '',
+    uploading: 0,
+  };
 
   const MAX_SIDE = 1800;
 
+  const escapeHtml = (value: string) =>
+    value.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch,
+    );
+
   function renderPhotos(): void {
-    const box = $('f-photos');
-    box.innerHTML = state.photos
+    $('f-photos').innerHTML = state.photos
       .map(
-        (key) => `<figure class="plant-photo-item">
-          <img src="/api/media/${key}" alt="" />
-          <button type="button" class="plant-photo-del" data-remove="${key}" aria-label="移除照片">×</button>
+        (photo) => `<figure class="plant-photo-item">
+          <div class="plant-photo-thumb">
+            <img src="/api/media/${photo.key}" alt="" />
+            <button type="button" class="plant-photo-del" data-remove="${photo.key}" aria-label="移除照片">×</button>
+            <button type="button" class="plant-photo-cover" data-cover="${photo.key}">设为封面</button>
+          </div>
+          <figcaption class="plant-photo-meta">
+            <input type="date" aria-label="拍摄日期" data-date="${photo.key}" value="${photo.date}" />
+            <input type="text" aria-label="照片说明" maxlength="60" placeholder="一句话说明" data-note="${photo.key}" value="${escapeHtml(photo.note)}" />
+          </figcaption>
         </figure>`,
       )
       .join('');
+    syncCoverButtons();
+  }
+
+  function syncCoverButtons(): void {
+    $('f-photos')
+      .querySelectorAll<HTMLElement>('[data-cover]')
+      .forEach((button) => {
+        const on = button.dataset.cover === state.cover;
+        button.classList.toggle('is-cover', on);
+        button.textContent = on ? '封面' : '设为封面';
+      });
   }
 
   async function compress(file: File): Promise<string> {
@@ -164,13 +203,12 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   function resetForm(): void {
     state.id = null;
     state.photos = [];
+    state.cover = '';
     ($('f-name') as HTMLInputElement).value = '';
     ($('f-kind') as HTMLInputElement).value = '';
     ($('f-flowering') as HTMLInputElement).value = '';
     ($('f-note') as HTMLTextAreaElement).value = '';
-    ($('f-watered') as HTMLInputElement).value = new Date(Date.now() + 8 * 3600 * 1000)
-      .toISOString()
-      .slice(0, 10);
+    ($('f-watered') as HTMLInputElement).value = TODAY;
     ($('f-cycle') as HTMLInputElement).value = '7';
     ($('f-files') as HTMLInputElement).value = '';
     $('f-summary').textContent = '新增植物';
@@ -182,7 +220,8 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     const details = document.querySelector<HTMLDetailsElement>('details.admin-details');
     if (details) details.open = true;
     state.id = plant.id;
-    state.photos = [...plant.photos];
+    state.photos = plant.photos.map((photo) => ({ ...photo }));
+    state.cover = plant.cover ?? '';
     ($('f-name') as HTMLInputElement).value = plant.name;
     ($('f-kind') as HTMLInputElement).value = plant.kind;
     ($('f-flowering') as HTMLInputElement).value = plant.flowering;
@@ -204,7 +243,8 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     for (const file of images) {
       try {
         setProgress(`正在上传 ${file.name}…`);
-        const dataUrl = await compress(file);
+        // 压缩成 webp 会丢掉 EXIF，拍摄日期要从原始文件读取
+        const [dataUrl, shotDate] = await Promise.all([compress(file), readShotDate(file)]);
         const response = await fetch('/api/admin/plants/upload', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -214,7 +254,7 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
           | { key?: string; error?: string }
           | null;
         if (!response.ok || !data?.key) throw new Error(data?.error ?? '上传失败');
-        state.photos.push(data.key);
+        state.photos.push({ key: data.key, date: shotDate || TODAY, note: '' });
         renderPhotos();
       } catch (error) {
         alert(`${file.name}：${error instanceof Error ? error.message : '上传失败'}`);
@@ -255,11 +295,33 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   document.addEventListener('dragover', (event) => event.preventDefault());
   document.addEventListener('drop', (event) => event.preventDefault());
 
+  // 日期 / 说明随输入写回 state，重新渲染照片条时不会丢失
+  $('f-photos').addEventListener('input', (event) => {
+    const field = event.target as HTMLInputElement;
+    const photo = state.photos.find(
+      (item) => item.key === (field.dataset.date ?? field.dataset.note),
+    );
+    if (!photo) return;
+    if (field.dataset.date !== undefined) photo.date = field.value;
+    else photo.note = field.value;
+  });
+
   $('f-photos').addEventListener('click', (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-remove]');
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-remove], [data-cover]');
     if (!button) return;
-    state.photos = state.photos.filter((key) => key !== button.dataset.remove);
-    renderPhotos();
+
+    if (button.dataset.remove) {
+      const removed = button.dataset.remove;
+      state.photos = state.photos.filter((photo) => photo.key !== removed);
+      if (state.cover === removed) state.cover = '';
+      renderPhotos();
+      return;
+    }
+
+    // 再点一次取消封面，回到自动取最新一张
+    const key = button.dataset.cover ?? '';
+    state.cover = state.cover === key ? '' : key;
+    syncCoverButtons();
   });
 
   $('f-cancel').addEventListener('click', resetForm);
@@ -275,7 +337,8 @@ const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
       kind: ($('f-kind') as HTMLInputElement).value.trim(),
       flowering: ($('f-flowering') as HTMLInputElement).value.trim(),
       note: ($('f-note') as HTMLTextAreaElement).value.trim(),
-      photos: state.photos,
+      photos: state.photos.map((photo) => ({ ...photo, note: photo.note.trim() })),
+      cover: state.cover,
       lastWateredAt: ($('f-watered') as HTMLInputElement).value,
       waterEveryDays: Number(($('f-cycle') as HTMLInputElement).value),
     };

@@ -1,9 +1,11 @@
 ---
 // 一隅草木 — 公开只读展示：自己拍的照片、名称/类型、花期、浇水日期与说明。
 // 一行一株：左图右文；浇水只显示下次该浇的日期，不暴露周期等后台细节。
+// 主图取后台指定的封面（未指定时取拍摄日期最晚的一张）；点击主图打开灯箱，
+// 有多张照片时可在灯箱里按拍摄日期切换，查看植物不同阶段的样子。
 import Layout from '../layouts/Layout.astro';
 import { getDB } from '../lib/db';
-import { listPlants, nextWaterDate } from '../lib/plants';
+import { coverPhoto, listPlants, nextWaterDate, sortPlantPhotos } from '../lib/plants';
 
 let plants: Awaited<ReturnType<typeof listPlants>> = [];
 try {
@@ -12,10 +14,26 @@ try {
   // 数据库未初始化
 }
 const isOwner = Boolean((Astro.locals as any).user);
+const mediaUrl = (key: string) => `/api/media/${key}`;
 const cnDate = (date: string) => {
   const [, m, d] = date.split('-');
   return `${Number(m)}月${Number(d)}日`;
 };
+
+const rows = plants.map((plant) => {
+  const stages = sortPlantPhotos(plant.photos);
+  const cover = coverPhoto(plant);
+  return {
+    plant,
+    cover,
+    coverIndex: cover ? stages.indexOf(cover) : -1,
+    timeline: stages.length > 1,
+    // 灯箱用的照片数据（已按拍摄日期从早到晚排列）
+    lightbox: JSON.stringify(
+      stages.map((stage) => ({ src: mediaUrl(stage.key), date: stage.date, note: stage.note })),
+    ).replace(/</g, '\\u003c'),
+  };
+});
 ---
 
 <Layout title="草木" description="自己养的植物，和它们开花的时间。" activePath="/plants/" theme="dark">
@@ -36,12 +54,13 @@ const cnDate = (date: string) => {
       </div>
     ) : (
       <div class="plants-list">
-        {plants.map((plant) => (
+        {rows.map(({ plant, cover, coverIndex, timeline, lightbox }) => (
           <article class="plant-row">
             <div class="plant-row-photo">
-              {plant.photos[0] ? (
+              {cover ? (
                 <img
-                  src={`/api/media/${plant.photos[0]}`}
+                  data-stage={coverIndex}
+                  src={mediaUrl(cover.key)}
                   alt={plant.name}
                   loading="lazy"
                   decoding="async"
@@ -88,20 +107,42 @@ const cnDate = (date: string) => {
                 </p>
               )}
             </div>
+
+            {timeline && <script type="application/json" data-stages set:html={lightbox} />}
           </article>
         ))}
       </div>
     )}
   </div>
 
-  <div class="lightbox" id="lightbox">
+  <div class="lightbox plant-lightbox" id="lightbox">
     <img src="" alt="" />
-    <p class="lightbox-caption"></p>
+    <button type="button" class="lightbox-nav" data-dir="-1" aria-label="上一个阶段" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M15 5l-7 7 7 7" />
+      </svg>
+    </button>
+    <button type="button" class="lightbox-nav" data-dir="1" aria-label="下一个阶段" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 5l7 7-7 7" />
+      </svg>
+    </button>
+    <div class="lightbox-stagebar">
+      <p class="lightbox-caption"></p>
+      <div class="lightbox-stages" hidden></div>
+    </div>
   </div>
 
   <script>
-    // 植物照片灯箱（点击放大，object-fit: contain 不裁切）
-    // ClientRouter 下每次导航后重新绑定；先清理旧键盘监听避免叠加
+    // 植物照片灯箱：点击主图放大（object-fit: contain 不裁切）；
+    // 有多张照片时，底部按拍摄日期列出各阶段缩略图，点击缩略图或用左右方向键切换。
+    // ClientRouter 下每次导航后重新绑定；先清理旧监听避免叠加
+    interface Stage {
+      src: string;
+      date: string;
+      note: string;
+    }
+
     let lightboxKeys: ((e: KeyboardEvent) => void) | null = null;
 
     const initLightbox = () => {
@@ -113,18 +154,108 @@ const cnDate = (date: string) => {
       if (!lb) return;
       const lbImg = lb.querySelector('img');
       const lbCap = lb.querySelector('.lightbox-caption');
-      document.querySelectorAll('.plant-row-photo img').forEach((img) => {
-        img.addEventListener('click', () => {
-          if (!lbImg) return;
-          lbImg.src = img.getAttribute('src') || '';
-          lbImg.alt = img.getAttribute('alt') || '';
-          lbCap!.textContent = img.getAttribute('alt') || '';
-          lb.classList.add('open');
+      const stageBox = lb.querySelector<HTMLElement>('.lightbox-stages');
+      const navs = [...lb.querySelectorAll<HTMLButtonElement>('.lightbox-nav')];
+
+      let stages: Stage[] = [];
+      let index = 0;
+      // 没有日期和说明时，说明文字沿用植物名称
+      let fallbackCaption = '';
+
+      const cnDate = (date: string) => {
+        const [y, m, d] = date.split('-');
+        return `${y}年${Number(m)}月${Number(d)}日`;
+      };
+
+      const show = () => {
+        const stage = stages[index];
+        if (!stage || !lbImg) return;
+        lbImg.src = stage.src;
+        lbImg.alt = fallbackCaption;
+        lbCap!.textContent = [stage.date && cnDate(stage.date), stage.note].filter(Boolean).join(' · ') || fallbackCaption;
+        stageBox!.querySelectorAll<HTMLElement>('[data-stage]').forEach((el) =>
+          el.classList.toggle('is-active', Number(el.dataset.stage) === index),
+        );
+        navs.forEach((button) => {
+          button.hidden = stages.length < 2;
+        });
+      };
+
+      // 底部缩略图：每个日期一张，当前查看的高亮；跨年份时日期带上年份
+      const renderStages = () => {
+        lb.classList.toggle('has-stages', stages.length > 1);
+        stageBox!.hidden = stages.length < 2;
+        if (stages.length < 2) {
+          stageBox!.innerHTML = '';
+          return;
+        }
+        const years = new Set(stages.map((stage) => stage.date.slice(0, 4)).filter(Boolean));
+        stageBox!.innerHTML = stages
+          .map((stage, i) => {
+            const [y, m, d] = stage.date.split('-').map(Number);
+            const label = stage.date ? (years.size > 1 ? `${y}.${m}.${d}` : `${m}月${d}日`) : '';
+            return `<button type="button" class="lightbox-stage" data-stage="${i}">
+              <img src="${stage.src}" alt="" loading="lazy" decoding="async" />
+              <span>${label}</span>
+            </button>`;
+          })
+          .join('');
+      };
+
+      const open = (list: Stage[], start: number, caption: string) => {
+        stages = list;
+        index = list[start] ? start : 0;
+        fallbackCaption = caption;
+        renderStages();
+        show();
+        lb.classList.add('open');
+      };
+
+      const step = (dir: number) => {
+        if (stages.length < 2) return;
+        index = (index + dir + stages.length) % stages.length;
+        show();
+      };
+
+      document.querySelectorAll<HTMLElement>('.plant-row').forEach((row) => {
+        const data = row.querySelector('[data-stages]')?.textContent ?? '';
+        const name = row.querySelector('.plant-row-title h2')?.textContent ?? '';
+        const image = row.querySelector<HTMLImageElement>('.plant-row-photo img');
+        if (!image) return;
+        image.addEventListener('click', () => {
+          let list: Stage[] = [];
+          try {
+            if (data) list = JSON.parse(data) as Stage[];
+          } catch {
+            // 数据缺失时按单张照片处理
+          }
+          // 只有一张照片时没有阶段数据，直接放大这张图
+          if (!list.length) list = [{ src: image.getAttribute('src') ?? '', date: '', note: '' }];
+          open(list, Number(image.dataset.stage), name);
         });
       });
+
+      navs.forEach((button) =>
+        button.addEventListener('click', (event) => {
+          event.stopPropagation();
+          step(Number(button.dataset.dir));
+        }),
+      );
+      // 点击底部的说明和缩略图区域不关闭灯箱
+      lb.querySelector('.lightbox-stagebar')!.addEventListener('click', (event) => event.stopPropagation());
+      stageBox!.addEventListener('click', (event) => {
+        const button = (event.target as HTMLElement).closest<HTMLElement>('[data-stage]');
+        if (!button) return;
+        index = Number(button.dataset.stage);
+        show();
+      });
       lb.addEventListener('click', () => lb.classList.remove('open'));
+
       lightboxKeys = (e: KeyboardEvent) => {
+        if (!lb.classList.contains('open')) return;
         if (e.key === 'Escape') lb.classList.remove('open');
+        else if (e.key === 'ArrowLeft') step(-1);
+        else if (e.key === 'ArrowRight') step(1);
       };
       document.addEventListener('keydown', lightboxKeys);
     };

@@ -945,17 +945,26 @@ label.chk input[type='checkbox'] {
 .plant-photo-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin: 4px 0 14px;
+  gap: 12px;
+  margin: 4px 0 10px;
 }
 
+/* 一张照片一张小卡片：缩略图（左下角封面按钮、右上角删除）+ 拍摄日期 + 说明 */
 .plant-photo-item {
+  width: 150px;
+  margin: 0;
+}
+
+.plant-photo-hint {
+  margin-bottom: 14px;
+}
+
+.plant-photo-thumb {
   position: relative;
-  width: 92px;
   height: 92px;
+  border: 1px solid #e9e9ec;
   border-radius: 10px;
   overflow: hidden;
-  border: 1px solid #e9e9ec;
   background: #fff;
 }
 
@@ -965,7 +974,6 @@ label.chk input[type='checkbox'] {
   object-fit: cover;
   display: block;
 }
-
 .plant-photo-del {
   position: absolute;
   top: 4px;
@@ -979,4 +987,35 @@ label.chk input[type='checkbox'] {
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
+}
+.plant-photo-cover {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.72);
+  color: #fff;
+  font-size: 11px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.plant-photo-cover.is-cover {
+  background: #5f7353;
+}
+
+.plant-photo-meta {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+/* 照片卡片较窄，输入框比表单默认样式更紧凑 */
+.admin-form .plant-photo-meta input:not([type='file']) {
+  min-width: 0;
+  padding: 4px 8px;
+  font-size: 12px;
 }

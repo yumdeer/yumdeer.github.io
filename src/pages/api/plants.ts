@@ -2,7 +2,7 @@
 // 返回 computed 字段 nextWater / daysLeft，客户端不再重复日期逻辑。
 import type { APIRoute } from 'astro';
 import { getDB } from '../../lib/db';
-import { daysUntilWater, ensurePlants, listPlants, nextWaterDate } from '../../lib/plants';
+import { coverPhoto, daysUntilWater, ensurePlants, listPlants, nextWaterDate } from '../../lib/plants';
 
 export const GET: APIRoute = async () => {
   try {
@@ -15,6 +15,7 @@ export const GET: APIRoute = async () => {
           ...plant,
           nextWater: nextWaterDate(plant),
           daysLeft: daysUntilWater(plant),
+          thumb: coverPhoto(plant)?.key ?? '',
         })),
       },
       { headers: { 'cache-control': 'no-store' } },

@@ -11,7 +11,8 @@ export interface PlantRow {
   kind: string;
   flowering: string;
   note: string;
-  photos: string; // JSON 数组：["img/plants/xxx.webp"]
+  photos: string; // JSON 数组：[{ key, date, note }]；旧数据为 ["img/plants/xxx.webp"]
+  cover: string; // 封面照片的 R2 key，为空表示未指定
   last_watered_at: string; // YYYY-MM-DD
   water_every_days: number;
   sort_order: number;
@@ -25,7 +26,8 @@ export interface Plant {
   kind: string;
   flowering: string;
   note: string;
-  photos: string[];
+  photos: PlantPhoto[];
+  cover: string;
   lastWateredAt: string;
   waterEveryDays: number;
   sortOrder: number;
@@ -38,9 +40,17 @@ export interface PlantInput {
   kind: string;
   flowering: string;
   note: string;
-  photos: string[];
+  photos: PlantPhoto[];
+  cover: string;
   lastWateredAt: string;
   waterEveryDays: number;
+}
+
+/** 一张植物照片：R2 key + 拍摄日期（未知时为空串）+ 一句话说明。 */
+export interface PlantPhoto {
+  key: string;
+  date: string;
+  note: string;
 }
 
 type DB = ReturnType<typeof getDB>;
@@ -52,6 +62,7 @@ const CREATE_SQL = `CREATE TABLE IF NOT EXISTS plants (
   flowering        TEXT NOT NULL DEFAULT '',
   note             TEXT NOT NULL DEFAULT '',
   photos           TEXT NOT NULL DEFAULT '[]',
+  cover           TEXT NOT NULL DEFAULT '',
   last_watered_at  TEXT NOT NULL,
   water_every_days INTEGER NOT NULL DEFAULT 7,
   sort_order       INTEGER NOT NULL DEFAULT 0,
@@ -71,6 +82,10 @@ export function ensurePlants(db: DB = getDB()): Promise<unknown> {
         .prepare("ALTER TABLE plants ADD COLUMN note TEXT NOT NULL DEFAULT ''")
         .run()
         .catch(() => {});
+      await db
+        .prepare("ALTER TABLE plants ADD COLUMN cover TEXT NOT NULL DEFAULT ''")
+        .run()
+        .catch(() => {});
     })().catch((err) => {
       ready = null;
       throw err;
@@ -79,15 +94,58 @@ export function ensurePlants(db: DB = getDB()): Promise<unknown> {
   return ready;
 }
 
-function parsePhotos(raw: string): string[] {
-  try {
-    const value = JSON.parse(raw) as unknown;
-    return Array.isArray(value)
-      ? value.filter((item): item is string => typeof item === 'string' && item.startsWith('img/plants/'))
-      : [];
-  } catch {
-    return [];
+const MAX_PHOTOS = 20;
+const MAX_PHOTO_NOTE = 60;
+
+/** 单张照片的校验：接受 { key, date, note }；旧格式的纯 key 字符串按无日期处理。 */
+function parsePhoto(item: unknown): PlantPhoto | null {
+  if (typeof item === 'string') {
+    return item.startsWith('img/plants/') ? { key: item, date: '', note: '' } : null;
   }
+  if (!item || typeof item !== 'object') return null;
+  const { key, date, note } = item as Record<string, unknown>;
+  if (typeof key !== 'string' || !key.startsWith('img/plants/')) return null;
+  return {
+    key,
+    date: isValidDate(date) ? date : '',
+    note: typeof note === 'string' ? note.trim().slice(0, MAX_PHOTO_NOTE) : '',
+  };
+}
+
+function parsePhotos(raw: unknown): PlantPhoto[] {
+  let items: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      items = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(items)
+    ? items
+        .map(parsePhoto)
+        .filter((photo): photo is PlantPhoto => photo !== null)
+        .slice(0, MAX_PHOTOS)
+    : [];
+}
+
+/** 按拍摄日期从早到晚排列；没有日期的照片排在最后，其余保持原有顺序。 */
+export function sortPlantPhotos(photos: PlantPhoto[]): PlantPhoto[] {
+  return [...photos].sort((a, b) => {
+    if (a.date && b.date) return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+    if (a.date) return -1;
+    if (b.date) return 1;
+    return 0;
+  });
+}
+
+/** 展示页主图：后台指定的封面 → 拍摄日期最晚的一张 → 第一张。 */
+export function coverPhoto(plant: Pick<Plant, 'photos' | 'cover'>): PlantPhoto | undefined {
+  let latest: PlantPhoto | undefined;
+  for (const photo of plant.photos) {
+    if (photo.date && (!latest || photo.date > latest.date)) latest = photo;
+  }
+  return plant.photos.find((photo) => photo.key === plant.cover) ?? latest ?? plant.photos[0];
 }
 
 function toPlant(row: PlantRow): Plant {
@@ -98,6 +156,7 @@ function toPlant(row: PlantRow): Plant {
     flowering: row.flowering,
     note: row.note ?? '',
     photos: parsePhotos(row.photos),
+    cover: row.cover ?? '',
     lastWateredAt: row.last_watered_at,
     waterEveryDays: row.water_every_days,
     sortOrder: row.sort_order,
@@ -131,11 +190,10 @@ export function parsePlantInput(body: unknown): { input?: PlantInput; error?: st
   const flowering = typeof data.flowering === 'string' ? data.flowering.trim().slice(0, 40) : '';
   const note = typeof data.note === 'string' ? data.note.trim().slice(0, 200) : '';
 
-  const photos = Array.isArray(data.photos)
-    ? data.photos
-        .filter((item): item is string => typeof item === 'string' && item.startsWith('img/plants/'))
-        .slice(0, 20)
-    : [];
+  const photos = parsePhotos(data.photos);
+  // 封面必须是现有照片之一，否则视为未指定
+  const cover =
+    typeof data.cover === 'string' && photos.some((photo) => photo.key === data.cover) ? data.cover : '';
 
   const lastWateredAt = isValidDate(data.lastWateredAt) ? data.lastWateredAt : todayISO();
 
@@ -143,7 +201,7 @@ export function parsePlantInput(body: unknown): { input?: PlantInput; error?: st
   if (!Number.isFinite(days)) return { error: '浇水周期需为数字' };
   const waterEveryDays = Math.min(365, Math.max(1, Math.round(days)));
 
-  return { input: { name, kind, flowering, note, photos, lastWateredAt, waterEveryDays } };
+  return { input: { name, kind, flowering, note, photos, cover, lastWateredAt, waterEveryDays } };
 }
 
 export async function createPlant(db: DB, input: PlantInput): Promise<number> {
@@ -152,8 +210,8 @@ export async function createPlant(db: DB, input: PlantInput): Promise<number> {
     (await db.prepare('SELECT MAX(sort_order) AS m FROM plants').first<{ m: number | null }>())?.m ?? -1;
   const row = await db
     .prepare(
-      `INSERT INTO plants (name, kind, flowering, note, photos, last_watered_at, water_every_days, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO plants (name, kind, flowering, note, photos, cover, last_watered_at, water_every_days, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
     )
     .bind(
@@ -162,6 +220,7 @@ export async function createPlant(db: DB, input: PlantInput): Promise<number> {
       input.flowering,
       input.note,
       JSON.stringify(input.photos),
+      input.cover,
       input.lastWateredAt,
       input.waterEveryDays,
       maxSort + 1,
@@ -174,7 +233,7 @@ export async function updatePlant(db: DB, id: number, input: PlantInput): Promis
   await ensurePlants(db);
   await db
     .prepare(
-      `UPDATE plants SET name = ?, kind = ?, flowering = ?, note = ?, photos = ?, last_watered_at = ?,
+      `UPDATE plants SET name = ?, kind = ?, flowering = ?, note = ?, photos = ?, cover = ?, last_watered_at = ?,
          water_every_days = ?, updated_at = datetime('now') WHERE id = ?`,
     )
     .bind(
@@ -183,6 +242,7 @@ export async function updatePlant(db: DB, id: number, input: PlantInput): Promis
       input.flowering,
       input.note,
       JSON.stringify(input.photos),
+      input.cover,
       input.lastWateredAt,
       input.waterEveryDays,
       id,

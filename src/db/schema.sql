@@ -104,7 +104,8 @@ CREATE TABLE IF NOT EXISTS plants (
   kind             TEXT NOT NULL DEFAULT '',
   flowering        TEXT NOT NULL DEFAULT '',
   note             TEXT NOT NULL DEFAULT '',
-  photos           TEXT NOT NULL DEFAULT '[]',
+  photos           TEXT NOT NULL DEFAULT '[]', -- JSON: [{ key, date, note }]
+  cover           TEXT NOT NULL DEFAULT '',       -- 展示页主图的照片 key，空 = 自动取最新一张
   last_watered_at  TEXT NOT NULL,
   water_every_days INTEGER NOT NULL DEFAULT 7,
   sort_order       INTEGER NOT NULL DEFAULT 0,

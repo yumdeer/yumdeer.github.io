@@ -23,7 +23,8 @@ export const PUT: APIRoute = async ({ request, params }) => {
 
   await updatePlant(db, id, input);
   // 编辑时移除了的照片一并从 R2 清掉，避免长期堆积
-  await deletePlantPhotos(previous.photos.filter((key) => !input.photos.includes(key)));
+  const kept = new Set(input.photos.map((photo) => photo.key));
+  await deletePlantPhotos(previous.photos.filter((photo) => !kept.has(photo.key)).map((photo) => photo.key));
   return Response.json({ ok: true });
 };
 
@@ -34,6 +35,6 @@ export const DELETE: APIRoute = async ({ params }) => {
   const db = getDB();
   const removed = await deletePlant(db, id);
   if (!removed) return Response.json({ error: '植物不存在' }, { status: 404 });
-  await deletePlantPhotos(removed.photos);
+  await deletePlantPhotos(removed.photos.map((photo) => photo.key));
   return Response.json({ ok: true });
 };
